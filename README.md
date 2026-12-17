@@ -1,4 +1,4 @@
-# Payment delays and contractor liquidity in Nepal's public construction
+# Payment delays and contractor liquidity in Nepal's public construction - Ongoing
 
 A dynamics model of how late government payments, variation orders, the monsoon and Nepal's fiscal calendar push public construction contracts into delay and stalling.
 
