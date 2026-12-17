@@ -1,532 +1,414 @@
-how """
-Project B, v1: payment delay and cash-flow feedback model (system dynamics, weekly steps)
-
-WHAT CHANGED FROM v0
-  1. Cash: explicit working-capital account plus a credit line with DRAW and REPAY
-     transactions, a facility limit, interest on the drawn balance, and a lender
-     rule (only draw when cash would otherwise go below a buffer).
-  2. Payment delay is split into certification (measure, certify, approve) and
-     payment processing (treasury release). Variation-order work has its own,
-     longer certification lag.
-  3. Workforce: hiring is limited by mobilisation delay and a maximum hiring
-     rate, demobilisation by a maximum release rate. Crew is a stock with a
-     pipeline of workers who are hired but not yet on site.
-  4. Base-contract work and variation-order (VO) work are separate stocks with
-     separate billing, certification and payment pipelines. v0 blended them with
-     a share applied to every week's bill. That approximation is kept as
-     `blended_vo=True` so the two approaches can be compared.
-  5. Seasonal productivity is a 52-week table, not a single monsoon switch.
-  6. Monte Carlo (random parameters) and sensitivity analysis (one-at-a-time
-     tornado plus rank correlations).
-
-STATUS
-  ALL PARAMETERS ARE PLACEHOLDERS. Nothing is calibrated to Nepal data.
-  Results show model behaviour, not findings. Record a source for every
-  parameter before using any number in a paper.
-
-MODELLING DECISIONS TO CONFIRM (each is an assumption, not a fact)
-  - The contractor may spend credit only up to `facility`; if cash is still
-    negative after drawing the full facility, it is an "arrears" balance owed to
-    workers and suppliers (unpaid wages and bills). Arrears are cleared first
-    from incoming money. They are tracked separately from borrowing.
-  - Wages are paid when due, if cash allows. A shortfall goes into arrears.
-  - VO work in progress is paid at the same unit value as base work.
-  - Retention, advance payment and price escalation are not modelled yet.
-
-RUN
-  python3 payment_delay_model_v1.py            # checks + scenarios + Monte Carlo + sensitivity
-  python3 payment_delay_model_v1.py --quick    # fewer Monte Carlo runs
 """
+Project B v3.3: fixes for the four limits of v3.2 (same mechanisms; new driver).
+ 
+1. Extension. The contract period is no longer the tightest season-aware programme. The owner sets it
+   from the programme times a slack factor, rounded up to whole 6-month blocks (bid notices give round
+   periods: 730 days for road packages of 6.4 to 16 km, 3.5 years for a 70 km federal upgrade) [D].
+   A contract counts as extended only if it finishes more than a grace period after the original date [A].
+   The extension share (OAG: 1,632 of 2,937 contracts, 55.6%) is now a FITTED target. The share extended
+   by more than 100% of the original period (581 of 2,937, 19.8%) is held out as a check.
+2. Robustness. Parameters ranked by influence on the v3.2 targets (Spearman over the 2,500 v3.2 sets,
+   see screen()); the weak ones are fixed at their medians among the v3.2 fits and only the influential
+   ones are sampled. More sets, and every result is reported as a range across accepted sets.
+3. 2026 bid rule: swept at no / half / full effect instead of one assumed effect.
+4. Family credit: headline sensitivity, 0 to 3 months for small firms (medium firms scaled in proportion,
+   large firms none), with the threshold reported and charted.
+5. Buildings, water and irrigation stay scenario results: every target is a DoR road/bridge figure.
+ 
+Labels: O observed, D derived, A assumed (assumption_log.md, section K). Pure Python (matplotlib only
+for the chart, optional).
+Run:  python3 payment_delay_model_v3_3.py --tests
+      python3 payment_delay_model_v3_3.py --lhs 4000 --outdir outputs_v3_3
+"""
+import argparse
+import csv
+import os
 import random
-import sys
-from collections import deque
-from dataclasses import dataclass, replace
-
-HORIZON = 520  # weeks; runs that do not finish by then are censored
-
-def pipeline_step(pipe, amount, delay):
-    """Add this week's amount and return the amount whose delay has elapsed.
-
-    A zero delay means the amount is available in the current time step.
-    Positive delays use a FIFO queue prefilled with zeros.
-    """
-    if delay == 0:
-        return amount
-    pipe.append(amount)
-    return pipe.popleft()
-
-
-@dataclass
-class Params:
-    # --- contract (normalised units) ---
-    scope: float = 1000.0
-    planned_weeks: int = 52
-    unit_value: float = 1.0
-    crew_plan: float = 20.0
-    cost_ratio: float = 0.85          # cost of full-crew work / value of that work
-    # --- finance ---
-    opening_cash_weeks: float = 6.0   # opening cash, in weeks of full-crew cost
-    facility_weeks: float = 4.0       # credit facility size, in weeks of full-crew cost
-    buffer_weeks: float = 1.0         # contractor draws credit to keep this much cash
-    interest_weekly: float = 0.0025   # on drawn balance
-    arrears_penalty_weekly: float = 0.004  # cost of unpaid bills (late fees, price premium)
-    # --- delays (weeks) ---
-    cert_base: int = 3                # measure -> certified bill (base work)
-    cert_vo: int = 8                  # measure -> certified bill (VO work, approval needed)
-    pay_lag: int = 4                  # certified -> cash received
-    # --- workforce ---
-    cover_weeks: float = 2.0          # desired cash+credit headroom, in weeks of crew cost
-    mobilisation_delay: int = 3       # weeks from hiring decision to on site
-    max_hire_rate: float = 3.0        # workers per week
-    max_release_rate: float = 6.0     # workers per week
-    # --- variation orders ---
-    vo_share: float = 0.0             # extra scope as fraction of base scope
-    vo_start: int = 8
-    vo_end: int = 40
-    vo_k: float = 1.5                 # productivity loss per unit of recent change intensity
-    vo_floor: float = 0.6
-    # --- calendar ---
-    start_woy: int = 40
-    season: tuple = None              # 52-week productivity multipliers (set in __post_init__)
-    freeze_weeks: frozenset = frozenset()   # weeks of year when treasury releases nothing
-    blended_vo: bool = False          # v0-style approximation (for comparison only)
-
-    def __post_init__(self):
-        if self.season is None:
-            self.season = default_season()
-
-
-def default_season():
-    """Placeholder seasonal productivity by week of year (1..52), Nepal-style.
-    Weeks 1-12 cool dry; 13-22 hot dry; 23-39 monsoon with a peak-rain dip;
-    40-47 post-monsoon peak (festival slowdown in 42-45); 48-52 cool dry.
-    Replace with a sourced table."""
-    s = []
-    for w in range(1, 53):
-        if w <= 12:
-            f = 0.95
-        elif w <= 22:
-            f = 0.90
-        elif w <= 39:
-            f = 0.55 if 28 <= w <= 36 else 0.70
-        elif w <= 47:
-            f = 0.75 if 42 <= w <= 45 else 1.00
-        else:
-            f = 0.95
-        s.append(f)
-    return tuple(s)
-
-
-def simulate(p: Params, trace: bool = False):
-    # Validate parameters before constructing queues or calculating rates.
-    for name in ("cert_base", "cert_vo", "pay_lag", "mobilisation_delay"):
-        if getattr(p, name) < 0:
-            raise ValueError(f"{name} must be zero or greater")
-    if p.planned_weeks <= 0 or p.crew_plan <= 0 or p.scope <= 0:
-        raise ValueError("scope, planned_weeks and crew_plan must be positive")
-    if p.cover_weeks <= 0:
-        raise ValueError("cover_weeks must be positive")
-    if len(p.season) != 52:
-        raise ValueError("season must contain exactly 52 weekly factors")
-
-    # derived constants
-    prod = p.scope / (p.planned_weeks * p.crew_plan)            # units per worker-week
-    wage = p.cost_ratio * p.unit_value * prod                   # cost per worker-week
-    full_cost = p.crew_plan * wage
-    facility = p.facility_weeks * full_cost
-    buffer = p.buffer_weeks * full_cost
-    vo_scope = p.vo_share * p.scope
-
-    # stocks
-    base_rem = p.scope
-    vo_rem = 0.0                       # VO work released but not yet done
-    vo_released = 0.0
-    crew = p.crew_plan
-    hire_pipe = deque([0.0] * p.mobilisation_delay)
-    cash = p.opening_cash_weeks * full_cost
-    drawn = 0.0
-    arrears = 0.0
-    deferred = 0.0                     # payments held back by a freeze
-    cert_b = deque([0.0] * p.cert_base)
-    cert_v = deque([0.0] * p.cert_vo)
-    pay_pipe = deque([0.0] * p.pay_lag)  # certified, awaiting treasury
-    vo_hist = deque([0.0] * 8, maxlen=8)
-
-    # accounting totals, for the consistency checks
-    t_progress = 0.0
-    t_billed = 0.0
-    t_received = 0.0
-    t_wages_due = 0.0
-    t_wages_paid = 0.0  # retained as a diagnostic; cash identity uses all paid obligations
-    t_obligations_paid = 0.0
-    t_interest = 0.0
-    t_draw = 0.0
-    t_repay = 0.0
-    t_arrears_paid = 0.0
-    t_arrears_pen = 0.0
-    open_cash = cash
-    min_net = cash
-    peak_drawn = 0.0
-    arrears_weeks = 0
-    zero_crew_weeks = 0
-    done = None
-    rows = []
-
-    for t in range(HORIZON):
-        woy = (p.start_woy + t - 1) % 52 + 1
-
-        # 1. variation orders released this week
-        vo_add = 0.0
-        if vo_scope > 0 and p.vo_start <= t < p.vo_end:
-            vo_add = vo_scope / (p.vo_end - p.vo_start)
-            vo_rem += vo_add
-            vo_released += vo_add
-        vo_hist.append(vo_add)
-        intensity = sum(vo_hist) / p.scope
-        disruption = max(p.vo_floor, 1.0 - p.vo_k * intensity)
-
-        # 2. workforce: arrivals on site
-        if p.mobilisation_delay > 0:
-            crew += hire_pipe.popleft()
-
-        # 3. progress (base work first, then VO work, with the same capacity)
-        capacity = crew * prod * p.season[woy - 1] * disruption
-        pb = min(base_rem, capacity)
-        pv = min(vo_rem, capacity - pb)
-        base_rem -= pb
-        vo_rem -= pv
-        t_progress += pb + pv
-
-        # 4. billing pipelines
-        if p.blended_vo:
-            # v0-style: one share applied to every bill, one pipeline mix
-            share = vo_released / (p.scope + vo_released) if vo_released > 0 else 0.0
-            total = (pb + pv) * p.unit_value
-            bill_b = total * (1 - share)
-            bill_v = total * share
-        else:
-            bill_b = pb * p.unit_value
-            bill_v = pv * p.unit_value
-        t_billed += (pb + pv) * p.unit_value
-        certified_b = pipeline_step(cert_b, bill_b, p.cert_base)
-        certified_v = pipeline_step(cert_v, bill_v, p.cert_vo)
-        due = pipeline_step(pay_pipe, certified_b + certified_v, p.pay_lag)
-
-        # 5. treasury releases (unless frozen)
-        if woy in p.freeze_weeks:
-            deferred += due
-            received = 0.0
-        else:
-            received = due + deferred
-            deferred = 0.0
-        cash += received
-        t_received += received
-
-        # 6. pay wages, interest, arrears (in that order of priority)
-        wages_due = crew * wage
-        t_wages_due += wages_due
-        interest = p.interest_weekly * drawn
-        arr_pen = p.arrears_penalty_weekly * arrears
-        t_interest += interest
-        t_arrears_pen += arr_pen
-        obligations = wages_due + interest + arr_pen
-        cash -= obligations
-        # clear old arrears with whatever cash remains above buffer
-        if arrears > 0 and cash > 0:
-            pay = min(arrears, cash)
-            arrears -= pay
-            cash -= pay
-            t_arrears_paid += pay
-        # 7. credit: repay if flush, draw if below buffer
-        if drawn > 0 and cash > buffer:
-            rep = min(drawn, cash - buffer)
-            drawn -= rep
-            cash -= rep
-            t_repay += rep
-        if cash < buffer:
-            room = facility - drawn
-            d = min(room, buffer - cash)
-            if d > 0:
-                drawn += d
-                cash += d
-                t_draw += d
-        # 8. any remaining shortfall becomes arrears (unpaid wages and bills)
-        if cash < 0:
-            unpaid_obligations = -cash
-            arrears += unpaid_obligations
-            t_obligations_paid += max(0.0, obligations - unpaid_obligations)
-            cash = 0.0
-        else:
-            t_obligations_paid += obligations
-            t_wages_paid += wages_due
-
-        # 9. workforce decision: hire towards what finances can sustain
-        headroom = cash + (facility - drawn) - arrears
-        affordable = max(0.0, headroom) / (wage * p.cover_weeks)
-        pipeline = sum(hire_pipe)
-        gap = min(p.crew_plan, affordable) - (crew + pipeline)
-        if gap > 0:
-            hire = min(gap, p.max_hire_rate)
-            if p.mobilisation_delay == 0:
-                # Hiring is decided at the end of the week; workers are on site
-                # for the following week's production.
-                crew += hire
-            else:
-                hire_pipe.append(hire)
-        else:
-            release = min(-gap, p.max_release_rate, crew)
-            crew -= release
-            if p.mobilisation_delay > 0:
-                hire_pipe.append(0.0)
-
-        net = cash - drawn - arrears
-        min_net = min(min_net, net)
-        peak_drawn = max(peak_drawn, drawn)
-        if arrears > 1e-9:
-            arrears_weeks += 1
-        if crew < 0.5 and (base_rem + vo_rem) > 1e-6:
-            zero_crew_weeks += 1
-
-        if trace:
-            rows.append((t, crew, cash, drawn, arrears, base_rem, vo_rem))
-
-        total_work_done = (base_rem + vo_rem) <= 1e-6 and (vo_released >= vo_scope - 1e-9)
-        if total_work_done:
-            done = t + 1
-            break
-
-    # drain remaining payments so the cash identity can be tested at the end
-    out = {
-        "done": done,
-        "min_net_weeks": min_net / full_cost,
-        "peak_drawn_weeks": peak_drawn / full_cost,
-        "arrears_weeks": arrears_weeks,
-        "zero_crew_weeks": zero_crew_weeks,
-        "interest_cost": (t_interest + t_arrears_pen) / (p.scope * p.unit_value),
-        # checks
-        "_progress": t_progress,
-        "_expected_scope": p.scope + vo_released,
-        "_billed": t_billed,
-        "_in_pipes": sum(cert_b) + sum(cert_v) + sum(pay_pipe) + deferred,
-        "_received": t_received,
-        "_cash_check": (open_cash + t_received + t_draw
-                        - t_repay - t_obligations_paid - t_arrears_paid - cash),
-        "_trace": rows,
-    }
-    return out
-
-
-# ---------------------------------------------------------------- checks
-
-def run_checks():
-    print("CONSISTENCY CHECKS")
-    ok = True
-
-    def check(name, cond, detail=""):
-        nonlocal ok
-        ok = ok and cond
-        print(f"  [{'PASS' if cond else 'FAIL'}] {name} {detail}")
-
-    # frictionless: no lags, huge cash, no seasonality, no VO -> finishes at plan
-    flat = tuple([1.0] * 52)
-    p = Params(pay_lag=0, cert_base=0, cert_vo=0, mobilisation_delay=0,
-               opening_cash_weeks=1000, season=flat, start_woy=1)
-    r = simulate(p)
-    check("frictionless baseline finishes at the planned duration",
-          r["done"] == p.planned_weeks, f"(finish week {r['done']}, plan {p.planned_weeks})")
-
-    # work conservation
-    p = Params(vo_share=0.15)
-    r = simulate(p)
-    check("work done equals base scope plus released VO scope",
-          abs(r["_progress"] - r["_expected_scope"]) < 1e-6,
-          f"({r['_progress']:.3f} vs {r['_expected_scope']:.3f})")
-
-    # billing conservation: billed = received + still in pipes
-    check("billed work equals cash received plus bills still in the pipeline",
-          abs(r["_billed"] - r["_received"] - r["_in_pipes"]) < 1e-6,
-          f"(billed {r['_billed']:.3f}, received+pipe {r['_received'] + r['_in_pipes']:.3f})")
-
-    # cash identity under stress
-    p = Params(pay_lag=14, vo_share=0.1, freeze_weeks=frozenset(range(27, 35)))
-    r = simulate(p)
-    check("cash balance reconciles with all inflows and outflows",
-          abs(r["_cash_check"]) < 1e-6, f"(residual {r['_cash_check']:.2e})")
-
-    # monotonic in pay lag
-    finishes = []
-    for lag in [2, 6, 10, 14, 18, 22]:
-        d = simulate(Params(pay_lag=lag))["done"]
-        finishes.append(d if d else HORIZON)
-    check("delay never decreases as payment lag increases",
-          all(b >= a for a, b in zip(finishes, finishes[1:])), f"({finishes})")
-
-    # monotonic in facility
-    finishes = []
-    for f in [0, 2, 4, 6, 10]:
-        d = simulate(Params(pay_lag=14, facility_weeks=f))["done"]
-        finishes.append(d if d else HORIZON)
-    check("delay never increases as the credit facility grows",
-          all(b <= a for a, b in zip(finishes, finishes[1:])), f"({finishes})")
-
-    # more VO never finishes earlier
-    finishes = []
-    for v in [0.0, 0.1, 0.2, 0.3]:
-        d = simulate(Params(vo_share=v))["done"]
-        finishes.append(d if d else HORIZON)
-    check("delay never decreases as VO share increases",
-          all(b >= a for a, b in zip(finishes, finishes[1:])), f"({finishes})")
-    print()
-    return ok
-
-
-# ------------------------------------------------------------- scenarios
-
-def describe(label, p, base_done):
-    r = simulate(p)
-    d = r["done"]
-    dtxt = f"{d - base_done:+d}" if d else "n/a"
-    print(f"{label:46s} {str(d if d else '>' + str(HORIZON)):>7s} {dtxt:>7s} "
-          f"{r['min_net_weeks']:>9.1f} {r['peak_drawn_weeks']:>9.1f} "
-          f"{r['arrears_weeks']:>9d} {r['interest_cost'] * 100:>8.2f}%")
-    return r
-
-
-def run_scenarios():
-    base = simulate(Params())
-    T0 = base["done"]
-    print(f"SCENARIOS (deterministic). Reference: lag 4 cert 3, no VO, no freeze: finish week {T0}")
-    print(f"{'Scenario':46s} {'Finish':>7s} {'Delay':>7s} {'MinNet*':>9s} {'PeakDraw*':>9s} "
-          f"{'Arrears':>9s} {'FinCost':>9s}")
-    for lag in [4, 8, 12, 16, 24]:
-        describe(f"Payment lag {lag}", Params(pay_lag=lag), T0)
-    for v in [0.1, 0.2]:
-        describe(f"VO +{int(v * 100)}%", Params(vo_share=v), T0)
-    describe("Lag 12 + VO +10%", Params(pay_lag=12, vo_share=0.1), T0)
-    describe("Lag 12 + VO +10%, bigger facility (8 wk)", Params(pay_lag=12, vo_share=0.1, facility_weeks=8), T0)
-    describe("Lag 8, 2-week year-end freeze", Params(pay_lag=8, freeze_weeks=frozenset({27, 28})), T0)
-    describe("Lag 8, 14-week freeze (stress)", Params(pay_lag=8, freeze_weeks=frozenset(range(27, 41))), T0)
-    print("* weeks of full-crew cost. MinNet = lowest (cash - borrowing - arrears). "
-          "PeakDraw = highest credit drawn. Arrears = weeks with unpaid bills.\n")
-
-    print("BLENDED (v0-style) vs SEPARATE (v1) VO TREATMENT")
-    print(f"{'Case':46s} {'Separate':>9s} {'Blended':>9s}")
-    for lag, v in [(4, 0.1), (8, 0.2), (12, 0.1), (12, 0.2)]:
-        s = simulate(Params(pay_lag=lag, vo_share=v))["done"]
-        b = simulate(Params(pay_lag=lag, vo_share=v, blended_vo=True))["done"]
-        print(f"{'Lag ' + str(lag) + ', VO +' + str(int(v * 100)) + '%':46s} {str(s):>9s} {str(b):>9s}")
-    print()
-
-
-# ------------------------------------------------------ Monte Carlo / sensitivity
-
-RANGES = {
-    # name: (low, mode, high) triangular. PLACEHOLDER ranges.
-    "pay_lag": (2, 6, 20),
-    "cert_base": (1, 3, 8),
-    "cert_vo": (4, 8, 20),
-    "opening_cash_weeks": (2, 6, 12),
-    "facility_weeks": (0, 3, 8),
-    "vo_share": (0.0, 0.08, 0.30),
-    "vo_k": (0.5, 1.5, 3.0),
-    "cost_ratio": (0.78, 0.85, 0.93),
-    "interest_weekly": (0.001, 0.0025, 0.006),
-    "mobilisation_delay": (1, 3, 8),
-}
-INT_PARAMS = {"pay_lag", "cert_base", "cert_vo", "mobilisation_delay"}
-
-
-def draw(rng):
-    kw = {}
-    for k, (lo, mo, hi) in RANGES.items():
-        v = rng.triangular(lo, hi, mo)
-        kw[k] = int(round(v)) if k in INT_PARAMS else v
-    return kw
-
-
-def pct(sorted_vals, q):
-    i = min(len(sorted_vals) - 1, max(0, int(round(q * (len(sorted_vals) - 1)))))
-    return sorted_vals[i]
-
-
-def spearman(x, y):
-    def ranks(a):
-        order = sorted(range(len(a)), key=lambda i: a[i])
-        r = [0.0] * len(a)
-        i = 0
-        while i < len(order):
-            j = i
-            while j + 1 < len(order) and a[order[j + 1]] == a[order[i]]:
-                j += 1
-            avg = (i + j) / 2 + 1
-            for k in range(i, j + 1):
-                r[order[k]] = avg
-            i = j + 1
-        return r
-    rx, ry = ranks(x), ranks(y)
-    n = len(x)
-    mx, my = sum(rx) / n, sum(ry) / n
-    num = sum((a - mx) * (b - my) for a, b in zip(rx, ry))
-    den = (sum((a - mx) ** 2 for a in rx) * sum((b - my) ** 2 for b in ry)) ** 0.5
-    return num / den if den else 0.0
-
-
-def run_monte_carlo(n, seed=1):
-    rng = random.Random(seed)
-    T0 = simulate(Params())["done"]
-    draws, delays, stops = [], [], []
-    cens = 0
-    for _ in range(n):
-        kw = draw(rng)
-        r = simulate(Params(**kw))
-        d = r["done"] if r["done"] else HORIZON
-        if not r["done"]:
-            cens += 1
-        draws.append(kw)
-        delays.append(d - T0)
-        stops.append(r["zero_crew_weeks"])
-    s = sorted(delays)
-    print(f"MONTE CARLO: {n} runs, parameters drawn from triangular placeholder ranges (seed {seed})")
-    print(f"  delay vs reference (weeks): mean {sum(delays) / n:.1f}, median {pct(s, .5)}, "
-          f"P10 {pct(s, .1)}, P90 {pct(s, .9)}, max {s[-1]}")
-    print(f"  share of runs with delay > 26 weeks: {sum(1 for d in delays if d > 26) / n * 100:.0f}%")
-    print(f"  share with a work stoppage (crew near zero): {sum(1 for x in stops if x > 0) / n * 100:.0f}%")
-    print(f"  runs not finished by week {HORIZON} (censored): {cens}")
-    print("  Spearman rank correlation of each input with delay (sign shows direction):")
-    corrs = [(k, spearman([d[k] for d in draws], delays)) for k in RANGES]
-    for k, c in sorted(corrs, key=lambda kv: -abs(kv[1])):
-        print(f"    {k:22s} {c:+.2f}")
-    print()
-
-
-def run_tornado():
-    T0 = simulate(Params())["done"]
-    print("ONE-AT-A-TIME SENSITIVITY (other inputs at the mode)")
-    print(f"{'Input':22s} {'Low':>8s} {'High':>8s} {'Delay @low':>11s} {'Delay @high':>12s} {'Swing':>7s}")
-    mode_p = Params(**{k: (RANGES[k][1] if k not in INT_PARAMS else int(RANGES[k][1])) for k in RANGES})
-    base = simulate(mode_p)["done"]
-    rows = []
-    for k, (lo, mo, hi) in RANGES.items():
-        vlo = int(lo) if k in INT_PARAMS else lo
-        vhi = int(hi) if k in INT_PARAMS else hi
-        dl = simulate(replace(mode_p, **{k: vlo}))["done"] or HORIZON
-        dh = simulate(replace(mode_p, **{k: vhi}))["done"] or HORIZON
-        rows.append((k, vlo, vhi, dl - base, dh - base, abs(dh - dl)))
-    for k, vlo, vhi, dl, dh, sw in sorted(rows, key=lambda r: -r[5]):
-        print(f"{k:22s} {vlo:>8} {vhi:>8} {dl:>+11d} {dh:>+12d} {sw:>7d}")
-    print(f"  (delay measured against the all-modes case, which finishes in week {base})\n")
-
-
+ 
+from payment_delay_model_v1 import pct, spearman
+from payment_delay_model_v2 import PRE_2026, MID_2026, DEC_2026, outcome
+import payment_delay_model_v3b as vb
+import payment_delay_model_v3_2 as v32
+ 
+REGIMES = (PRE_2026, MID_2026, DEC_2026)
+ 
+# ---------------------------------------------------------------------------
+# Parameters: influential ones sampled, weak ones fixed (screen() reproduces the split)
+# ---------------------------------------------------------------------------
+SCREEN_RHO = 0.15            # sampled if |Spearman| >= 0.15 with any v3.2 target or with extension
+SAMPLED = {k: v32.RANGES[k] for k in (
+    "late_spend", "estimate_premium", "alloc_share", "unready", "disc_max", "cash_share", "rework_share",
+    "process_delay", "cut_frac", "ff_withhold", "cut_prob", "vo_share", "p_vo")}
+# focused: for the four parameters the v3.2 fits clearly narrowed, sample only the span of the 15 v3.2
+# common-seed fits, slightly widened (sequential calibration; the v3.2 prior is in v32.RANGES)
+FOCUSED = {"estimate_premium": (0.10, 0.30), "alloc_share": (0.65, 1.0), "unready": (0.15, 0.50),
+           "late_spend": (0.15, 0.80)}
+SAMPLED.update(FOCUSED)
+SAMPLED.update({
+    "dur_slack": (0.8, 1.3),     # [A] contract period / season-aware programme, before rounding
+    "grace_weeks": (0.0, 8.0),   # [A] overrun not counted as a formal extension
+})
+# medians among the 15 v3.2 sets that fitted on the common seed (outputs_v3_2/v3_2_calibration.csv)
+FIXED_MEDIANS = dict(p_no_line=0.525, cf_req_weeks=5.722, cert_delay=3.322, advance_diversion=0.087,
+                     supplier_credit_weeks=8.228, arrears_quit=0.066, cost_growth=0.043, ashadh_speed=0.731,
+                     sub_share=0.174, q4_relief=0.554, large_share_lined=0.352, p_high=0.252, june_share=0.161,
+                     catch_up=0.556, ration_max=0.226)
+FIXED = dict(FIXED_MEDIANS, float_weeks=0.0, period_round=26)
+ 
+TARGETS = dict(v32.TARGETS)
+TARGETS["extended"] = (1632 / 2937, 0.08, "OAG annual report, reported Apr 2014: 1,632 of 2,937 contracts "
+                                          "(15 agencies) extended")
+HELD_OUT = {"over100": (581 / 2937, "same report: 581 extended by more than twice the original period")}
+ 
+ 
+def screen(path="outputs_v3_2/v3_2_calibration.csv"):
+    """Influence ranking that chose SAMPLED (printed for reproducibility)."""
+    rows = list(csv.DictReader(open(path)))
+    outs = ("stall", "arrears", "last_month", "execution", "extended")
+    keys = [k for k in rows[0] if k not in outs + ("fit_common_seed", "cash_hi")]
+    res = []
+    for k in keys:
+        x = [float(r[k]) for r in rows]
+        res.append((max(abs(spearman(x, [float(r[t]) for r in rows])) for t in outs), k))
+    return sorted(res, reverse=True)
+ 
+ 
+def theta_of(th):
+    out = dict(FIXED, **th)
+    c = out.pop("cash_share", None)
+    if c is not None:
+        out["cash_lo"], out["cash_hi"] = 0.5 * c, 1.5 * c
+    return v32.theta_full(out)
+ 
+ 
+def calib_world(th, regime, seed, n_heads=4):
+    heads, cs = vb.run_world(theta_of(th), regime, ["DoR division"] * n_heads, seed)
+    st, _ = vb.contract_rates(cs)
+    ex, over = vb.extension_bands(cs)
+    hm = vb.head_metrics(heads)
+    return dict(stall=st, arrears=hm["arrears"], last_month=hm["last_month"], execution=hm["execution"],
+                extended=ex, over100=over)
+ 
+ 
+def fits(r):
+    return all(abs(r[k] - v) <= tol for k, (v, tol, _) in TARGETS.items())
+ 
+ 
+def lhs(n, rng):
+    cols = {}
+    for k, (lo, hi) in SAMPLED.items():
+        cells = list(range(n))
+        rng.shuffle(cells)
+        cols[k] = [lo + (hi - lo) * (c + rng.random()) / n for c in cells]
+    return [{k: cols[k][j] for k in SAMPLED} for j in range(n)]
+ 
+ 
+def mix_runs(th, regime, seed, **over):
+    return vb.run_world(theta_of(dict(th, **over)), regime, list(vb.HEAD_MIX), seed)
+ 
+ 
+# ---------------------------------------------------------------------------
+# Tests
+# ---------------------------------------------------------------------------
+BASE = dict(late_spend=0.4, estimate_premium=0.2, alloc_share=0.8, unready=0.35, disc_max=0.25, cash_share=0.08,
+            rework_share=0.02, process_delay=6.0, cut_frac=0.25, ff_withhold=0.5, cut_prob=0.5, vo_share=0.1,
+            p_vo=0.7, dur_slack=1.0, grace_weeks=4.0)
+ 
+ 
+def run_tests(verbose=True):
+    results = []
+ 
+    def ok(name, cond, detail=""):
+        results.append(bool(cond))
+        if verbose:
+            print(f"  [{'PASS' if cond else 'FAIL'}] {name} {detail}")
+ 
+    if verbose:
+        print("Earlier tests")
+    ok("v1, v2, v2.1, v3.0, v3.0b and v3.2 test suites still pass", v32.run_tests(verbose=False))
+    if verbose:
+        print("v3.3 tests")
+ 
+    # 1. contract periods are whole 6-month blocks and at least slack x programme
+    bad = 0
+    for k in range(40):
+        for slack in (0.8, 1.0, 1.3):
+            f, p, x, reg, info = vb.make_contract(theta_of(dict(BASE, dur_slack=slack)), PRE_2026,
+                                                  "DoR division", k, "t1")
+            prog = vb.programme(info["ptype"], info["start_woy"])[0]
+            bad += info["contract_weeks"] % 26 != 0 or info["contract_weeks"] < round(prog * slack) - 1e-9
+    ok("contract periods are whole 6-month blocks covering slack x programme", bad == 0, f"({bad} bad)")
+ 
+    # 2. a longer grace period never raises the extension share; slack never raises it either
+    cs = vb.run_world(theta_of(BASE), PRE_2026, ["DoR division"] * 3, "t2")[1]
+    shares = []
+    for g in (0, 4, 8):
+        for c in cs:
+            c["info"]["grace"] = g
+        shares.append(vb.extension_bands(cs)[0])
+    ok("a longer grace period never raises the extension share", shares[0] >= shares[1] >= shares[2],
+       "(" + " -> ".join(f"{s:.0%}" for s in shares) + ")")
+    e = [calib_world(dict(BASE, dur_slack=s), PRE_2026, "t2b", 3)["extended"] for s in (0.8, 1.3)]
+    ok("longer contract periods never raise the extension share", e[1] <= e[0] + 1e-9, f"({e[0]:.0%} -> {e[1]:.0%})")
+ 
+    # 3. the >100% band is inside the extended share
+    r = calib_world(BASE, PRE_2026, "t3", 3)
+    ok("contracts extended by more than 100% are a subset of extended ones", r["over100"] <= r["extended"] + 1e-12,
+       f"({r['over100']:.0%} <= {r['extended']:.0%})")
+ 
+    # 4. bid-rule effect: 0 = pre-2026 discounts, more effect never deepens a discount
+    worse, same = 0, 0
+    for k in range(40):
+        d = [vb.make_contract(theta_of(dict(BASE, disc_max=0.45, rule_effect=w)), MID_2026, "DoR division", k,
+                              "t4")[0]["discount"] for w in (0.0, 0.5, 1.0)]
+        pre = vb.make_contract(theta_of(dict(BASE, disc_max=0.45)), PRE_2026, "DoR division", k, "t4")[0]["discount"]
+        worse += not (d[0] >= d[1] >= d[2])
+        same += abs(d[0] - pre) < 1e-12
+    ok("bid-rule effect 0 reproduces pre-2026 discounts and more effect never deepens one",
+       worse == 0 and same == 40, f"({worse} non-monotone, {same}/40 equal)")
+ 
+    # 5. more family credit never raises the stall share (same random numbers)
+    s = [calib_world(dict(BASE, family_mult=m), PRE_2026, "t5", 3)["stall"] for m in (0.0, 0.5, 1.0)]
+    ok("more family credit never raises the stall share", s[0] >= s[1] - 1e-9 and s[1] >= s[2] - 1e-9,
+       "(" + " -> ".join(f"{v:.0%}" for v in s) + ")")
+ 
+    # 6. accounting identities still hold
+    heads, cs = vb.run_world(theta_of(BASE), PRE_2026, ["DoR division", "DUDBC division", "Local body"], "t6")
+    err = max(c["result"]["max_check_err"] for c in cs)
+    ok("accounting identities hold with v3.3 contract periods", err < 1e-6, f"(max error {err:.1e})")
+    return all(results)
+ 
+ 
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
+def band(vals):
+    vals = [v for v in vals if v == v]                # a set can have no firm of a size (e.g. no small winners)
+    if not vals:
+        return "n/a"
+    return f"{pct(vals, .5):>4.0%} [{pct(vals, .1):.0%}-{pct(vals, .9):.0%}]"
+ 
+ 
+def family_sweep(thetas, seed):
+    """Headline sensitivity: stall share against months of family credit for small firms."""
+    print("\n3. Family credit (author field judgement, not web data): small firms m months, medium firms "
+          "m/3 x 1-2 months, large none.\n   PRE-2026, all types, kept sets x 2 seeds: stall share median [P10-P90]")
+    months = [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0]
+    fam = []
+    for m in months:
+        per_all, per_small, per_med = [], [], []
+        for th in thetas:
+            cs = []
+            for r in range(2):
+                cs += mix_runs(th, PRE_2026, f"{seed}-fam{r}", family_mult=m / 3.0)[1]
+            per_all.append(vb.contract_rates(cs)[0])
+            per_small.append(vb.contract_rates([c for c in cs if c["firm"]["size"] == "small"])[0])
+            per_med.append(vb.contract_rates([c for c in cs if c["firm"]["size"] == "medium"])[0])
+        per_small = [v for v in per_small if v == v]
+        fam.append((m, per_all, per_small, per_med))
+        print(f"   {m:3.1f} months   all {band(per_all)}   small firms {band(per_small)}   "
+              f"medium firms {band(per_med)}")
+    med = [pct(v, .5) for _, v, _, _ in fam]
+    drops = [med[i] - med[i + 1] for i in range(len(med) - 1)]
+    steep = max(range(len(drops)), key=lambda i: drops[i])
+    half = next((months[i] for i in range(len(med)) if med[i] <= med[0] / 2), None)
+    flat = next((months[i] for i in range(len(drops)) if i > steep and drops[i] < max(drops) / 3), None)
+    print(f"   Steepest fall: {months[steep]:.1f} -> {months[steep + 1]:.1f} months "
+          f"({med[steep]:.0%} -> {med[steep + 1]:.0%}).  Stall share halves by: "
+          f"{'%.1f months' % half if half is not None else 'not within 3 months'}.  "
+          f"Gains flatten (< 1/3 of the steepest step) from: {'%.1f months' % flat if flat is not None else 'n/a'}.")
+    return fam
+ 
+ 
+def write_family(fam, outdir, n_sets):
+    with open(os.path.join(outdir, "v3_3_family_credit.csv"), "w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["small_firm_months", "group", "stall_median", "stall_p10", "stall_p90", "n_sets"])
+        for m, al, sm, me in fam:
+            for g, v in (("all", al), ("small", sm), ("medium", me)):
+                w.writerow([m, g, round(pct(v, .5), 4), round(pct(v, .1), 4), round(pct(v, .9), 4), len(v)])
+    chart(fam, os.path.join(outdir, "v3_3_family_credit.png"), n_sets)
+ 
+ 
 def main():
-    quick = "--quick" in sys.argv
-    ok = run_checks()
-    if not ok:
-        print("A consistency check failed: fix the accounting before using any result.\n")
-    run_scenarios()
-    run_monte_carlo(300 if quick else 2000)
-    run_tornado()
-
-
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--lhs", type=int, default=4000)
+    ap.add_argument("--heads", type=int, default=4)
+    ap.add_argument("--repeats", type=int, default=5)
+    ap.add_argument("--seed", type=int, default=43)
+    ap.add_argument("--outdir", default=None)
+    ap.add_argument("--tests", action="store_true")
+    ap.add_argument("--family-only", action="store_true", help="rerun section 3 from <outdir>/v3_3_kept_sets.csv")
+    a = ap.parse_args()
+    if a.family_only:
+        rows = list(csv.DictReader(open(os.path.join(a.outdir, "v3_3_kept_sets.csv"))))
+        thetas = [{k: float(v) for k, v in r.items()} for r in rows]
+        write_family(family_sweep(thetas, a.seed), a.outdir, len(thetas))
+        return
+    if not run_tests():
+        raise SystemExit("A test failed: do not trust the results below.")
+    if a.tests:
+        return
+ 
+    print("\n0. Influence screen of the v3.2 runs (max |Spearman| with any target)")
+    try:
+        for v, k in screen():
+            print(f"   {k:22s} {v:.2f}  {'sampled' if v >= SCREEN_RHO else 'fixed at v3.2 fit median'}")
+    except FileNotFoundError:
+        print("   (v3.2 calibration CSV not found; using the stored split)")
+ 
+    rng = random.Random(a.seed)
+    thetas = lhs(a.lhs, rng)
+    scored = [(th, calib_world(th, PRE_2026, f"{a.seed}-crn", a.heads)) for th in thetas]
+    first = [(th, r) for th, r in scored if fits(r)]
+    print(f"\n1. Calibration: {len(thetas)} sets of {len(SAMPLED)} sampled parameters, {a.heads} DoR heads x 8 "
+          f"contracts, PRE-2026, common random numbers")
+    for k, (v, tol, src) in TARGETS.items():
+        vals = [r[k] for _, r in scored]
+        print(f"   {k:11s} target {v:.1%} +/-{tol:.0%}  prior runs {min(vals):.0%}-{max(vals):.0%} "
+              f"(median {pct(vals, .5):.0%})  [{src}]")
+    four = [1 for _, r in scored if all(abs(r[k] - v) <= t for k, (v, t, _) in v32.TARGETS.items())]
+    print(f"   Fit the four v3.2 targets: {len(four)};  fit all five (with extension): {len(first)}")
+    # Acceptance (changed in v3.3): a target is a population rate, so the set's EXPECTED value must fit.
+    # The mean over fresh seeds (repeats x heads x 8 contracts) must fit all targets. The v3.2 rule (fit in
+    # a majority of single 32-contract worlds) is also reported; with 32 contracts one contract = 3 points.
+    kept, strict = [], 0
+    need = (a.repeats + 1) // 2
+    for th, _ in first:
+        reps = [calib_world(th, PRE_2026, f"{a.seed}-rep{r}", a.heads) for r in range(a.repeats)]
+        strict += sum(fits(r) for r in reps) >= need
+        if fits({k: sum(r[k] for r in reps) / len(reps) for k in reps[0]}):
+            kept.append((th, reps))
+    print(f"   Mean over {a.repeats} fresh seeds ({a.repeats * a.heads * 8} contracts) fits all targets: {len(kept)}"
+          f"   (v3.2 rule, fit in {need} of {a.repeats} single seeds: {strict})")
+    if not kept:
+        print("   No set survives the repeats; widen ranges before using results.")
+        return
+    print(f"   {'Parameter':20s} {'prior':>13s} {'kept P10-P90':>14s} {'median':>7s} {'narrowed':>9s}")
+    for k in SAMPLED:
+        allv = [th[k] for th, _ in scored]
+        vals = [th[k] for th, _ in kept]
+        w = (pct(vals, .9) - pct(vals, .1)) / max(1e-12, pct(allv, .9) - pct(allv, .1))
+        print(f"   {k:20s} {SAMPLED[k][0]:>5.2f}-{SAMPLED[k][1]:<6.2f} {pct(vals, .1):>6.2f}-{pct(vals, .9):<7.2f} "
+              f"{pct(vals, .5):>7.2f} {1 - w:>8.0%}")
+    allreps = [r for _, reps in kept for r in reps]
+    print("\n   Across kept sets x fresh seeds: median [P10-P90]")
+    for k in list(TARGETS) + list(HELD_OUT):
+        vals = [r[k] for r in allreps]
+        obs = TARGETS[k][0] if k in TARGETS else HELD_OUT[k][0]
+        print(f"   {k:11s} {band(vals)}  observed {obs:.0%}  ({'fitted' if k in TARGETS else 'HELD OUT'})")
+ 
+    # 2. regimes, with the 2026 bid-rule effect swept
+    print(f"\n2. All types and levels ({len(vb.HEAD_MIX)} heads x 8 contracts), kept sets x 2 seeds."
+          "\n   Stall share per kept set: median [P10-P90]. Buildings, water, irrigation = SCENARIO (no target).")
+    cases = [("PRE-2026", PRE_2026, None)] + [(f"{reg.name} rule {lab}", reg, w) for reg in (MID_2026, DEC_2026)
+                                              for lab, w in (("none", 0.0), ("half", 0.5), ("full", 1.0))]
+    runs = {}
+    for lab, reg, w in cases:
+        runs[lab] = []
+        for th, _ in kept:
+            cs = []
+            for r in range(2):
+                over = {} if w is None else {"rule_effect": w}
+                cs += mix_runs(th, reg, f"{a.seed}-mix{r}", **over)[1]
+            runs[lab].append(cs)
+    groups = [("all", lambda c: True)] + [(t + (" (scenario)" if t in ("building", "water", "irrigation") else ""),
+                                           lambda c, t=t: c["info"]["ptype"] == t) for t in vb.TYPES] + \
+             [(lvl, lambda c, l=lvl: c["info"]["level"] == l) for lvl in ("federal", "provincial", "local")] + \
+             [(s + " firms", lambda c, s=s: c["firm"]["size"] == s) for s in ("small", "medium", "large")]
+    table = []
+    print(f"   {'':22s}" + "".join(f"{lab:>22s}" for lab, _, _ in cases))
+    for g, sel in groups:
+        cells = []
+        for lab, _, _ in cases:
+            vals = [vb.contract_rates([c for c in cs if sel(c)])[0] for cs in runs[lab]]
+            vals = [v for v in vals if v == v]
+            cells.append(band(vals) if vals else "n/a")
+            table.append((g, lab, pct(vals, .5) if vals else "", pct(vals, .1) if vals else "",
+                          pct(vals, .9) if vals else ""))
+        print(f"   {g:22s}" + "".join(f"{c:>22s}" for c in cells))
+    ex_pre = [vb.extension_bands(cs)[0] for cs in runs["PRE-2026"]]
+    print(f"   Extended, PRE-2026, all types: {band(ex_pre)}")
+ 
+    fam = family_sweep([th for th, _ in kept], a.seed)
+ 
+    # 4. predictors
+    pre = [c for cs in runs["PRE-2026"] for c in cs]
+    bad = [1.0 if outcome(c["result"]) != "finished" else 0.0 for c in pre]
+    print("\n4. Rank correlation with stalling (PRE-2026, all types)")
+    for lab, f in (("weeks waiting for funds", lambda c: c["result"].get("budget_wait_weeks", 0)),
+                   ("bid discount", lambda c: c["firm"]["discount"]),
+                   ("family credit", lambda c: c["firm"]["family_wk"]),
+                   ("free bank credit", lambda c: c["firm"]["free_wk"]),
+                   ("opening cash", lambda c: c["firm"]["cash_wk"]),
+                   ("contract period", lambda c: c["info"]["contract_weeks"])):
+        print(f"   {lab:26s} {spearman([f(c) for c in pre], bad):+.2f}")
+ 
+    if a.outdir:
+        os.makedirs(a.outdir, exist_ok=True)
+        with open(os.path.join(a.outdir, "v3_3_calibration.csv"), "w", newline="") as fh:
+            w = csv.writer(fh)
+            keys = list(SAMPLED)
+            w.writerow(keys + list(scored[0][1]) + ["fit_common_seed"])
+            for th, r in scored:
+                w.writerow([round(th[k], 4) for k in keys] + [round(v, 4) for v in r.values()] + [int(fits(r))])
+        with open(os.path.join(a.outdir, "v3_3_kept_sets.csv"), "w", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(list(SAMPLED))
+            for th, _ in kept:
+                w.writerow([round(th[k], 4) for k in SAMPLED])
+        with open(os.path.join(a.outdir, "v3_3_regimes.csv"), "w", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(["group", "case", "stall_median", "stall_p10", "stall_p90"])
+            for row in table:
+                w.writerow([row[0], row[1]] + [round(v, 4) if v != "" else "" for v in row[2:]])
+        write_family(fam, a.outdir, len(kept))
+        print(f"\nCSV and chart written to {a.outdir}/")
+ 
+ 
+def chart(fam, path, n_sets):
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except ImportError:
+        print("   (matplotlib not installed: chart skipped, CSV written)")
+        return
+    ink, ink2, grid, base = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
+    series = (("All firms", 1, "#257de0"), ("Small firms", 2, "#f47230"), ("Medium firms", 3, "#00b894"))
+    fig, ax = plt.subplots(figsize=(7.2, 4.4), dpi=150)
+    x = [m for m, *_ in fam]
+    for lab, i, col in series:
+        md = [pct(f[i], .5) * 100 for f in fam]
+        if i == 1:
+            ax.fill_between(x, [pct(f[i], .1) * 100 for f in fam], [pct(f[i], .9) * 100 for f in fam],
+                            color=col, alpha=0.15, linewidth=0)
+        ax.plot(x, md, color=col, linewidth=2, marker="o", markersize=4)
+        dy = {1: -4, 2: 0, 3: 5}[i]
+        ax.annotate(lab, (x[-1], md[-1]), xytext=(6, dy), textcoords="offset points", va="center",
+                    color=ink, fontsize=9)
+    ax.set_xlabel("Family credit available to a small firm (months of spending)", color=ink2, fontsize=9)
+    ax.set_ylabel("Contracts stalled (%)", color=ink2, fontsize=9)
+    ax.text(0, 1.09, "Stalled contracts by family credit available (pre-2026 rules, all types)",
+            transform=ax.transAxes, fontsize=10, color=ink, va="bottom")
+    ax.text(0, 1.02, f"Median over {n_sets} calibrated parameter sets; band = P10-P90 for all firms. "
+                     "Medium firms get m/3 x 1-2 months; large firms none.", transform=ax.transAxes,
+            fontsize=7.5, color=ink2, va="bottom")
+    ax.grid(axis="y", color=grid, linewidth=0.8)
+    ax.set_axisbelow(True)
+    for s in ("top", "right"):
+        ax.spines[s].set_visible(False)
+    for s in ("left", "bottom"):
+        ax.spines[s].set_color(base)
+    ax.tick_params(colors=ink2, labelsize=8)
+    ax.set_ylim(bottom=0)
+    ax.set_xlim(0, 3.7)
+    ax.set_xticks(x)
+    fig.tight_layout()
+    fig.savefig(path)
+    plt.close(fig)
+ 
+ 
 if __name__ == "__main__":
     main()
-    # Testing automatic GitHub push
+ 
