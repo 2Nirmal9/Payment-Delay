@@ -1,26 +1,4 @@
-"""
-Project B v3.3: fixes for the four limits of v3.2 (same mechanisms; new driver).
- 
-1. Extension. The contract period is no longer the tightest season-aware programme. The owner sets it
-   from the programme times a slack factor, rounded up to whole 6-month blocks (bid notices give round
-   periods: 730 days for road packages of 6.4 to 16 km, 3.5 years for a 70 km federal upgrade) [D].
-   A contract counts as extended only if it finishes more than a grace period after the original date [A].
-   The extension share (OAG: 1,632 of 2,937 contracts, 55.6%) is now a FITTED target. The share extended
-   by more than 100% of the original period (581 of 2,937, 19.8%) is held out as a check.
-2. Robustness. Parameters ranked by influence on the v3.2 targets (Spearman over the 2,500 v3.2 sets,
-   see screen()); the weak ones are fixed at their medians among the v3.2 fits and only the influential
-   ones are sampled. More sets, and every result is reported as a range across accepted sets.
-3. 2026 bid rule: swept at no / half / full effect instead of one assumed effect.
-4. Family credit: headline sensitivity, 0 to 3 months for small firms (medium firms scaled in proportion,
-   large firms none), with the threshold reported and charted.
-5. Buildings, water and irrigation stay scenario results: every target is a DoR road/bridge figure.
- 
-Labels: O observed, D derived, A assumed (assumption_log.md, section K). Pure Python (matplotlib only
-for the chart, optional).
-Run:  python3 payment_delay_model_v3_3.py --tests
-      python3 payment_delay_model_v3_3.py --lhs 4000 --outdir outputs_v3_3
-"""
-import argparse
+
 import csv
 import os
 import random
