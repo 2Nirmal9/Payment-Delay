@@ -1,15 +1,15 @@
 # Payment delays and contractor liquidity in Nepal's public construction
 
-A system dynamics model of how late government payments, variation orders, the monsoon and Nepal's fiscal calendar push public construction contracts into delay and stalling.
+A dynamics model of how late government payments, variation orders, the monsoon and Nepal's fiscal calendar push public construction contracts into delay and stalling.
 
-> **Status: ongoing independent research. Current version: v3.3.**
+> **Status: ongoing independent research**
 > This is a research prototype. **Most parameters are placeholders or assumed ranges, and the model has not been validated against project-level Nepalese construction data.** The latest version is fitted only to five aggregate targets from public reports. Results show how the modelled system behaves; they are not Nepal statistics.
 
 ![Conceptual framework](docs/conceptual_framework.png)
 
 ## 1. What problem is being investigated?
 
-Public works in Nepal are often late. The Office of the Auditor General reports that 355 of 2,106 Department of Roads contracts had stalled (63rd annual report, 2026), and an earlier OAG report found that 56% of 2,937 contracts across 15 agencies had been extended. Capital spending also bunches at the end of the fiscal year, in Ashadh (mid-June to mid-July).
+Public construction works in Nepal are often late. The Office of the Auditor General reports that 355 of 2,106 Department of Roads contracts had stalled (63rd annual report, 2026), and an earlier OAG report found that 56% of 2,937 contracts across 15 agencies had been extended. Capital spending also bunches at the end of the fiscal year, in Ashadh (mid-June to mid-July).
 
 Late payment by the client is widely blamed. It does not act alone, though: it interacts with thin contractor working capital, variation orders, the monsoon, festival labour absence and the budget calendar. The research questions are:
 
@@ -48,7 +48,6 @@ All figures and what they show: [**results/README.md**](results/README.md).
 
 Stated plainly, because this is work in progress:
 
-- **Placeholders and assumptions.** All v1 values are placeholders. In v3.3 most inputs are still assumed ranges, and only a few are narrowed by calibration.
 - **Thin calibration.** Five aggregate targets, mismatched in time and scope (stalls: DoR roads, 2026; extensions: 15 agencies, 2014). Only 10 of 10,000 parameter sets are kept.
 - **Unsourced key input.** Family credit and large-firm buffers come from the author's judgement, not from a web source. As a result, large firms stalling more than small firms is an artifact of the inputs, not a finding.
 - **Scenario-only project types.** Buildings, water supply and irrigation have no stall targets.
@@ -63,20 +62,7 @@ Stated plainly, because this is work in progress:
 5. README and documentation *(this page)*
 6. Validation and calibration: find more web-sourced data, replace assumed ranges, and rebuild a published system dynamics payment model as a benchmark *(next major step)*
 
-## Version history
 
-| Version | Main addition |
-|---|---|
-| v0 | Minimal single-contract payment-delay loop |
-| v1 | Cash, credit and arrears; IPC → certification → payment chain; fiscal-year freeze; retention and advance; crew dynamics; separate base and VO work; monsoon and festivals; tornado, Monte Carlo, policy levers; accounting tests |
-| v2 | Policy regimes with compliance; sampled contractor population |
-| v2.1 | Credit from cash and working-capital lines (rating-report ranges); first calibration |
-| v3.0 | Annual allocation, mid-year cuts, fiscal-year carried liabilities |
-| v3.0b | Shared budget heads, quarterly treasury cash, payment queue; family, bank and supplier credit channels; all project types and government levels |
-| v3.2 | Spending readiness and year-end billing; bid discount; cost growth; price adjustment; rework; subcontracting |
-| **v3.3** | Contract periods from rounded programmes; extension fitted; stricter acceptance rule; bid-rule and family-credit sweeps |
-
-Each version has notes on what changed, its results and its limits in [docs/version_notes/](docs/version_notes/). These notes record the development history; the model code in this repository is [`Payment delay.py`](Payment%20delay.py).
 
 ## How to run
 
@@ -107,4 +93,4 @@ data/
 
 ## Author
 
-Anuska Shreemal, independent research in civil engineering and construction management, Nepal. Feedback is welcome.
+Nirmal Ghale, independent research in civil engineering and construction management, Nepal. Feedback is welcome.
