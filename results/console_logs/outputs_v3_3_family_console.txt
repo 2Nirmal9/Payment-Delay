@@ -1,0 +1,11 @@
+
+3. Family credit (author field judgement, not web data): small firms m months, medium firms m/3 x 1-2 months, large none.
+   PRE-2026, all types, kept sets x 2 seeds: stall share median [P10-P90]
+   0.0 months   all  51% [48%-55%]   small firms  58% [53%-64%]   medium firms  51% [45%-56%]
+   0.5 months   all  45% [38%-46%]   small firms  44% [35%-46%]   medium firms  48% [39%-54%]
+   1.0 months   all  34% [29%-38%]   small firms  24% [18%-31%]   medium firms  39% [34%-46%]
+   1.5 months   all  25% [23%-31%]   small firms  13% [9%-16%]   medium firms  33% [28%-38%]
+   2.0 months   all  21% [17%-25%]   small firms   6% [2%-9%]   medium firms  27% [21%-31%]
+   2.5 months   all  17% [16%-19%]   small firms   3% [0%-5%]   medium firms  22% [14%-25%]
+   3.0 months   all  15% [11%-17%]   small firms   0% [0%-3%]   medium firms  17% [11%-20%]
+   Steepest fall: 0.5 -> 1.0 months (45% -> 34%).  Stall share halves by: 1.5 months.  Gains flatten (< 1/3 of the steepest step) from: 2.0 months.

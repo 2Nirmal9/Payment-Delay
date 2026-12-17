@@ -1,0 +1,85 @@
+group,case,stall_median,stall_p10,stall_p90
+all,PRE-2026,0.1,0.0862,0.1187
+all,MID-2026 rule none,0.0563,0.0375,0.0625
+all,MID-2026 rule half,0.0187,0.0056,0.025
+all,MID-2026 rule full,0.0,0.0,0.0131
+all,DEC-2026 rule none,0.0469,0.0181,0.0563
+all,DEC-2026 rule half,0.0063,0.0,0.0187
+all,DEC-2026 rule full,0.0,0.0,0.0063
+road,PRE-2026,0.097,0.0731,0.1522
+road,MID-2026 rule none,0.0597,0.0433,0.0612
+road,MID-2026 rule half,0.0149,0.0,0.0299
+road,MID-2026 rule full,0.0,0.0,0.0149
+road,DEC-2026 rule none,0.0373,0.0134,0.0612
+road,DEC-2026 rule half,0.0,0.0,0.0149
+road,DEC-2026 rule full,0.0,0.0,0.0
+bridge,PRE-2026,0.2222,0.1,0.3333
+bridge,MID-2026 rule none,0.1111,0.0,0.2222
+bridge,MID-2026 rule half,0.0,0.0,0.0
+bridge,MID-2026 rule full,0.0,0.0,0.0
+bridge,DEC-2026 rule none,0.1111,0.0,0.2222
+bridge,DEC-2026 rule half,0.0,0.0,0.0
+bridge,DEC-2026 rule full,0.0,0.0,0.0
+building (scenario),PRE-2026,0.0263,0.0,0.1053
+building (scenario),MID-2026 rule none,0.0,0.0,0.0
+building (scenario),MID-2026 rule half,0.0,0.0,0.0
+building (scenario),MID-2026 rule full,0.0,0.0,0.0
+building (scenario),DEC-2026 rule none,0.0,0.0,0.0
+building (scenario),DEC-2026 rule half,0.0,0.0,0.0
+building (scenario),DEC-2026 rule full,0.0,0.0,0.0
+water (scenario),PRE-2026,0.0741,0.037,0.1148
+water (scenario),MID-2026 rule none,0.037,0.0333,0.0741
+water (scenario),MID-2026 rule half,0.0,0.0,0.037
+water (scenario),MID-2026 rule full,0.0,0.0,0.0037
+water (scenario),DEC-2026 rule none,0.037,0.0333,0.0741
+water (scenario),DEC-2026 rule half,0.0,0.0,0.0037
+water (scenario),DEC-2026 rule full,0.0,0.0,0.0
+irrigation (scenario),PRE-2026,0.1579,0.1053,0.2158
+irrigation (scenario),MID-2026 rule none,0.1579,0.1053,0.1579
+irrigation (scenario),MID-2026 rule half,0.1053,0.0474,0.1053
+irrigation (scenario),MID-2026 rule full,0.0,0.0,0.0526
+irrigation (scenario),DEC-2026 rule none,0.1053,0.1,0.1105
+irrigation (scenario),DEC-2026 rule half,0.0526,0.0,0.1053
+irrigation (scenario),DEC-2026 rule full,0.0,0.0,0.0526
+federal,PRE-2026,0.1,0.075,0.125
+federal,MID-2026 rule none,0.05,0.05,0.0625
+federal,MID-2026 rule half,0.025,0.0113,0.0262
+federal,MID-2026 rule full,0.0,0.0,0.0137
+federal,DEC-2026 rule none,0.05,0.035,0.0625
+federal,DEC-2026 rule half,0.0125,0.0,0.025
+federal,DEC-2026 rule full,0.0,0.0,0.0125
+provincial,PRE-2026,0.1875,0.1531,0.2219
+provincial,MID-2026 rule none,0.125,0.0625,0.1562
+provincial,MID-2026 rule half,0.0312,0.0,0.0625
+provincial,MID-2026 rule full,0.0,0.0,0.0312
+provincial,DEC-2026 rule none,0.0938,0.0281,0.125
+provincial,DEC-2026 rule half,0.0,0.0,0.0312
+provincial,DEC-2026 rule full,0.0,0.0,0.0
+local,PRE-2026,0.0417,0.0396,0.0646
+local,MID-2026 rule none,0.0208,0.0,0.0208
+local,MID-2026 rule half,0.0,0.0,0.0
+local,MID-2026 rule full,0.0,0.0,0.0
+local,DEC-2026 rule none,0.0,0.0,0.0208
+local,DEC-2026 rule half,0.0,0.0,0.0
+local,DEC-2026 rule full,0.0,0.0,0.0
+small firms,PRE-2026,0.0247,0.0,0.0507
+small firms,MID-2026 rule none,0.0122,0.0,0.0127
+small firms,MID-2026 rule half,0.0,0.0,0.0
+small firms,MID-2026 rule full,0.0,0.0,0.0
+small firms,DEC-2026 rule none,0.012,0.0,0.0127
+small firms,DEC-2026 rule half,0.0,0.0,0.0
+small firms,DEC-2026 rule full,0.0,0.0,0.0
+medium firms,PRE-2026,0.0926,0.0545,0.1302
+medium firms,MID-2026 rule none,0.0374,0.0364,0.0508
+medium firms,MID-2026 rule half,0.0225,0.0164,0.0364
+medium firms,MID-2026 rule full,0.0,0.0,0.0171
+medium firms,DEC-2026 rule none,0.0364,0.0235,0.0371
+medium firms,DEC-2026 rule half,0.0182,0.0,0.0341
+medium firms,DEC-2026 rule full,0.0,0.0,0.0182
+large firms,PRE-2026,0.3218,0.1424,0.3854
+large firms,MID-2026 rule none,0.2113,0.04,0.2715
+large firms,MID-2026 rule half,0.0401,0.0,0.0817
+large firms,MID-2026 rule full,0.0,0.0,0.0446
+large firms,DEC-2026 rule none,0.1875,0.0208,0.2422
+large firms,DEC-2026 rule half,0.0,0.0,0.0452
+large firms,DEC-2026 rule full,0.0,0.0,0.0

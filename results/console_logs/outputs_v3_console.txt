@@ -1,0 +1,69 @@
+Earlier tests
+  [PASS] v1, v2 and v2.1 test suites still pass ([True, True, True])
+v3.0 tests
+  [PASS] unlimited, fully released funds reproduce the no-budget run exactly (max diff 0.0e+00)
+  [PASS] release curve rises to 1 with the set last-month share 
+  [PASS] planned work spread over FYs sums to the contract value (1.000000)
+  [PASS] accounting identities hold with the budget chain (max error 1.8e-12)
+  [PASS] carried liabilities and allocations never negative 
+  [PASS] with a binding allocation, a faster firm is not paid more by week 60 (fast 378.9 vs slow 378.9)
+  [PASS] a larger allocation never raises the stall share (36% -> 1%)
+  [PASS] family credit: small 3 months, medium 1-2 months, large none (n small 87, medium 134, large 79)
+  [PASS] the budget-assurance rule never raises the stall share (0% -> 0%)
+  [PASS] about half of contracts start in July (June signing + mobilisation) (52%)
+
+1. Calibration: 2000 parameter sets x 60 contracts, PRE-2026 rules
+   Targets: stalled 16.9% +/-6%, extended 55.6% +/-12%, carried liabilities / allocation 20.9% +/-7%
+   Prior runs stalled        0%-100% (median 28%)
+   Prior runs extended       0%-100% (median 72%)
+   Prior runs carried/alloc  0%-71% (median 7%)
+   Accepted on stall + extension only: 109;  on all three targets: 19
+   Parameter                 prior range     accepted range   median  narrowed
+   p_no_line               0.40-0.70         0.41-0.67          0.60      20%
+   cf_req_weeks            2.00-10.00        2.33-9.80          6.51      -0%
+   process_delay           2.00-10.00        2.47-8.87          5.40      14%
+   cert_delay              1.00-6.00         1.08-5.90          2.73      21%
+   vo_share                0.00-0.25         0.01-0.23          0.15      32%
+   advance_diversion       0.00-0.30         0.04-0.25          0.17      32%
+   supplier_credit_weeks    4.00-15.00        5.93-14.60        10.61      14%
+   arrears_quit            0.02-0.10         0.02-0.10          0.05       3%
+   p_vo                    0.40-1.00         0.42-0.88          0.54      44%
+   float_weeks             0.00-8.00         0.46-7.54          4.27      17%
+   alloc_share             0.50-1.20         0.55-0.87          0.71      58%
+   cut_prob                0.10-0.80         0.14-0.77          0.53       8%
+   cut_frac                0.10-0.40         0.13-0.39          0.25       1%
+   last_month_share        0.30-0.45         0.32-0.45          0.39      13%
+   release_k               1.00-2.50         1.01-2.40          1.59      31%
+   front_release           0.20-1.00         0.25-0.99          0.61      11%
+   large_share_lined       0.20-0.50         0.22-0.49          0.30       8%
+   cash_lo                 0.01-0.07         0.03-0.07          0.05      49%
+   cash_hi                 0.03-0.22         0.09-0.21          0.16      49%
+
+2. Regimes by free-credit category, 19 accepted sets x 60 contracts
+   Category    Share |       PRE-2026       |       MID-2026       |       DEC-2026      
+                     |  stall   ext.    P50 |  stall   ext.    P50 |  stall   ext.    P50
+   none          60% |    17%    58%     79 |     1%    52%     76 |     0%    51%     75
+   limited       12% |    36%    66%     87 |     2%    52%     78 |     2%    49%     78
+   moderate      17% |    19%    60%     79 |     0%    44%     75 |     0%    42%     75
+   high          12% |     5%    53%     76 |     0%    49%     74 |     0%    49%     74
+   all          100% |    18%    58%     79 |     1%    50%     76 |     0%    49%     75
+
+   By firm size (small = no bank line, family credit 3 mo; medium 1-2 mo; large: own cash + supplier credit):
+   small         42% |            6%    52% |            0%    52% |            0%    52%
+   medium        40% |           26%    62% |            0%    49% |            0%    48%
+   large         18% |           30%    66% |            3%    49% |            1%    45%
+
+   DEC-2026 with the budget-assurance rule at different strengths (share of allocation gap closed):
+     gap closed   0%, cut chance x1.00: stalled 2%, extended 50%, carried/alloc 17%
+     gap closed  25%, cut chance x0.83: stalled 1%, extended 49%, carried/alloc 10%
+     gap closed  50%, cut chance x0.67: stalled 0%, extended 49%, carried/alloc 5%
+     gap closed 100%, cut chance x0.33: stalled 0%, extended 49%, carried/alloc 1%
+
+3. What the budget chain adds (PRE-2026, accepted sets)
+   Weeks with a certified payment waiting for funds: median 27, P90 107
+   Rank correlation with stalling: weeks waiting for funds +0.56, free credit -0.03
+   July starts (wk 27-31) n=  607  stalled 17%  extended 61%  carried/alloc 18%
+   other starts           n=  533  stalled 19%  extended 56%  carried/alloc 20%
+   Same sets with v2.1 payment rules (freeze + holds): stalled 3%, extended 51% (v3.0: 18%, 58%)
+
+CSV written to outputs_v3/

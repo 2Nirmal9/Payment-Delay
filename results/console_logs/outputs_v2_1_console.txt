@@ -1,0 +1,49 @@
+v2.1 tests
+  [PASS] free credit never exceeds nominal credit 
+  [PASS] share without a line matches the scenario (0.50)
+  [PASS] a sizeable share of lines is already fully drawn (as in the rating reports) (30%)
+  [PASS] every winning firm meets the cash-flow requirement on nominal resources 
+  [PASS] accounting identities hold in 150 calibrated-style runs (max error 1.5e-12)
+  [PASS] fewer firms without a line never raises the stall share (84% -> 46%)
+
+1. Calibration: 1500 Latin-hypercube parameter sets x 80 firms, PRE-2026
+   Targets (OAG): stalled 16.9% +/- 6%, extended 55.6% +/- 12%
+   Prior runs: stalled 0%-100% (median 48%), extended 0%-100% (median 89%)
+   Accepted: 87 of 1500
+   Parameter                 prior range     accepted range  accepted median
+   p_no_line               0.40-0.70         0.40-0.69                  0.52
+   cf_req_weeks            2.00-10.00        2.16-9.99                  6.23
+   process_delay           2.00-9.99         2.02-9.59                  4.84
+   cert_delay              1.00-6.00         1.04-5.93                  3.42
+   vo_share                0.00-0.25         0.00-0.25                  0.11
+   budget_hold_prob        0.10-0.50         0.11-0.50                  0.26
+   advance_diversion       0.00-0.30         0.00-0.30                  0.13
+   supplier_credit_weeks    4.01-14.99        4.15-14.90                10.67
+   arrears_quit            0.02-0.10         0.02-0.10                  0.06
+   p_vo                    0.40-1.00         0.40-0.98                  0.55
+   float_weeks             0.00-8.00         0.07-7.92                  5.02
+   cash_lo                 0.01-0.07         0.03-0.07                  0.06
+   cash_hi                 0.03-0.22         0.09-0.22                  0.17
+
+2. Regimes by credit category (free credit per project, weeks of spend), 87 accepted sets x 80 firms
+   Category    Share |          PRE-2026           |          MID-2026           |          DEC-2026          
+                     | stall/term   ext.   P50 wk | stall/term   ext.   P50 wk | stall/term   ext.   P50 wk
+   none          54% |        27%    70%       84 |        10%    58%       76 |         6%    47%       73
+   limited       11% |        20%    66%       79 |         5%    52%       74 |         2%    39%       72
+   moderate      20% |         6%    41%       72 |         0%    32%       70 |         0%    29%       69
+   high          15% |         1%    28%       69 |         0%    26%       69 |         0%    26%       69
+   all          100% |        18%    58%       76 |         6%    47%       73 |         3%    39%       71
+
+3. Among firms with a line under PRE-2026 (4637 runs), rank correlation with stalling:
+   nominal line (what bids check)     -0.04
+   free line (what protects)          -0.42
+   utilisation at start               +0.41
+   opening cash                       -0.36
+   Stall share by free-credit band (weeks of spend):
+        0-0.5  n= 3968  stalled/terminated 27%
+      0.5-2    n=  562  stalled/terminated 18%
+        2-4    n=  736  stalled/terminated 7%
+        4-8    n= 1112  stalled/terminated 3%
+        8-100  n=  582  stalled/terminated 0%
+
+CSV written to outputs_v2_1/
