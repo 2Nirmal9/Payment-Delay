@@ -1,0 +1,84 @@
+Earlier tests
+  [PASS] v1, v2, v2.1 and v3.0 test suites still pass ([True, True, True, True])
+v3.0b tests
+  [PASS] one contract with unlimited funds reproduces the stand-alone simulator exactly (max diff 0.0e+00)
+  [PASS] payment queue pays liabilities first, then priority, within cash ([1.0, 3.0, 0.0])
+  [PASS] paid never exceeds the appropriation in any FY (excess 0.0e+00)
+  [PASS] accounting identities hold in every contract of a world (max error 1.9e-12)
+  [PASS] a certain mid-year cut never raises payments in the first two FYs (14913 -> 11809)
+  [PASS] family credit kept off the bank line is rarely worse under a bank squeeze (0 of 40)
+  [PASS] planned-work curves sum to the contract value for every type 
+  [PASS] a larger allocation share never raises the stall share (19% -> 2%)
+
+1. Calibration: 1000 sets, 6 DoR heads x 8 contracts, PRE-2026, common random numbers
+   Fitted targets: stalled 16.9% +/-6%; carried liabilities / appropriation 20.9% +/-7%
+   Prior runs stalled       0%-79% (median 21%)
+   Prior runs carried/appr  1%-70% (median 14%)
+   Fit on the common seed: 79
+   Still fit in at least 3 of 5 fresh seeds: 22
+   Parameter                     prior             kept   median
+   p_no_line              0.40-0.70       0.42-0.70         0.59
+   cf_req_weeks           2.01-10.00      2.33-9.71         5.49
+   process_delay          2.01-10.00      2.11-8.64         5.19
+   cert_delay             1.00-6.00       1.04-5.99         3.97
+   vo_share               0.00-0.25       0.00-0.25         0.11
+   advance_diversion      0.00-0.30       0.03-0.30         0.14
+   supplier_credit_weeks   4.00-15.00      5.67-14.51       10.08
+   arrears_quit           0.02-0.10       0.02-0.09         0.07
+   p_vo                   0.40-1.00       0.41-1.00         0.64
+   float_weeks            0.00-8.00       0.04-7.46         2.76
+   alloc_share            0.50-1.20       0.63-1.05         0.77
+   cut_prob               0.10-0.80       0.16-0.77         0.47
+   cut_frac               0.10-0.40       0.10-0.39         0.27
+   large_share_lined      0.20-0.50       0.20-0.44         0.31
+   ration_max             0.00-0.50       0.01-0.49         0.25
+   q4_relief              0.20-1.00       0.24-1.00         0.54
+   catch_up               0.00-1.00       0.04-0.99         0.53
+   p_high                 0.10-0.40       0.11-0.37         0.23
+   ff_withhold            0.20-0.80       0.20-0.80         0.48
+   june_share             0.00-0.45       0.02-0.43         0.18
+   cash_lo                0.01-0.07       0.01-0.07         0.05
+   cash_hi                0.03-0.22       0.04-0.22         0.16
+
+   Held-out checks (not fitted), across kept sets x seeds: median [P10-P90] vs observed
+   extended                 70% [48%-96%]   observed 56% (OAG, reported 2014)
+   last_month_share          6% [4%-8%]   observed 30% (FY 2025/26 federal capital spending (32.5% -> 46.8% of original))
+   execution_federal        73% [60%-84%]   observed 60% (World Bank 2025 p.6, FY20-24)
+
+2. All project types and levels (10 heads x 8 contracts per world), kept sets x 2 seeds
+   Group                            PRE-2026           MID-2026           DEC-2026
+                             stall      ext.    stall      ext.    stall      ext.
+   all              n=3520       9%       68%       3%       63%       2%       61%
+   road             n=1210       7%       65%       3%       60%       2%       59%
+   bridge           n= 286      22%       72%       8%       66%       7%       62%
+   building         n= 880       3%       69%       0%       65%       0%       62%
+   water            n= 572       7%       67%       1%       63%       0%       59%
+   irrigation       n= 572      15%       74%       5%       66%       4%       62%
+   federal          n=1760       9%       66%       4%       61%       3%       58%
+   provincial       n= 704      15%       72%       4%       65%       2%       62%
+   local            n=1056       4%       69%       0%       65%       0%       63%
+   small firms      n=1396       0%       66%       0%       62%       0%       61%
+   medium firms     n=1453      10%       68%       3%       62%       2%       59%
+   large firms      n= 671      24%       74%       8%       68%       4%       63%
+   foreign-funded   n= 352      13%       75%       7%       68%       5%       63%
+   high priority    n= 816       9%       70%       3%       67%       1%       65%
+
+   Budget execution by level, PRE-2026 (paid / original appropriation, first two FYs), vs observed
+   federal      model 77%   observed ~60% (World Bank 2025 p.6, FY20-24)
+   provincial   model 78%   observed ~70% (World Bank 2025 p.7)
+   local        model 79%   observed <70% (World Bank 2025 p.7, 'below 70%')
+   (Levels differ in the model only through project mix, size and foreign funding.)
+
+3. Start-date sensitivity, DoR heads, PRE-2026, kept sets x 1 seed
+   share starting in July   0%: stalled 12%, carried/appr 16%
+   share starting in July  25%: stalled 16%, carried/appr 16%
+   share starting in July  45%: stalled 17%, carried/appr 18%
+
+4. Rank correlation with stalling (PRE-2026, all types)
+   weeks waiting for funds    +0.41
+   free bank credit           -0.04
+   family credit              -0.32
+   opening cash               -0.06
+   high priority              +0.00
+
+CSV written to outputs_v3b/

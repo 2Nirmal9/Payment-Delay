@@ -1,0 +1,112 @@
+Earlier tests
+  [PASS] v1, v2, v2.1, v3.0, v3.0b and v3.2 test suites still pass 
+v3.3 tests
+  [PASS] contract periods are whole 6-month blocks covering slack x programme (0 bad)
+  [PASS] a longer grace period never raises the extension share (67% -> 50% -> 46%)
+  [PASS] longer contract periods never raise the extension share (67% -> 38%)
+  [PASS] contracts extended by more than 100% are a subset of extended ones (21% <= 54%)
+  [PASS] bid-rule effect 0 reproduces pre-2026 discounts and more effect never deepens one (0 non-monotone, 40/40 equal)
+  [PASS] more family credit never raises the stall share (58% -> 33% -> 21%)
+  [PASS] accounting identities hold with v3.3 contract periods (max error 1.4e-12)
+
+0. Influence screen of the v3.2 runs (max |Spearman| with any target)
+   late_spend             0.67  sampled
+   estimate_premium       0.66  sampled
+   alloc_share            0.62  sampled
+   float_weeks            0.54  sampled
+   unready                0.52  sampled
+   disc_max               0.45  sampled
+   cash_lo                0.37  sampled
+   rework_share           0.35  sampled
+   process_delay          0.23  sampled
+   cut_frac               0.21  sampled
+   ff_withhold            0.20  sampled
+   cut_prob               0.19  sampled
+   vo_share               0.18  sampled
+   p_vo                   0.16  sampled
+   cf_req_weeks           0.12  fixed at v3.2 fit median
+   cert_delay             0.12  fixed at v3.2 fit median
+   cost_growth            0.10  fixed at v3.2 fit median
+   ashadh_speed           0.10  fixed at v3.2 fit median
+   advance_diversion      0.08  fixed at v3.2 fit median
+   p_no_line              0.06  fixed at v3.2 fit median
+   supplier_credit_weeks  0.05  fixed at v3.2 fit median
+   sub_share              0.04  fixed at v3.2 fit median
+   q4_relief              0.04  fixed at v3.2 fit median
+   large_share_lined      0.04  fixed at v3.2 fit median
+   p_high                 0.03  fixed at v3.2 fit median
+   arrears_quit           0.03  fixed at v3.2 fit median
+   june_share             0.03  fixed at v3.2 fit median
+   catch_up               0.03  fixed at v3.2 fit median
+   ration_max             0.02  fixed at v3.2 fit median
+
+1. Calibration: 10000 sets of 15 sampled parameters, 4 DoR heads x 8 contracts, PRE-2026, common random numbers
+   stall       target 16.9% +/-6%  prior runs 0%-100% (median 41%)  [OAG 63rd report (May 2026): DoR 355 of 2,106 contracts]
+   arrears     target 20.9% +/-7%  prior runs 1%-63% (median 15%)  [DoR arrears / budget (New Business Age)]
+   last_month  target 30.0% +/-8%  prior runs 6%-74% (median 28%)  [FY 2025/26 federal capital spending: 32.5% -> 46.8% of original in the last month]
+   execution   target 60.0% +/-8%  prior runs 29%-92% (median 58%)  [World Bank 2025 p.6: federal capital execution ~60% (FY20-24)]
+   extended    target 55.6% +/-8%  prior runs 0%-100% (median 66%)  [OAG annual report, reported Apr 2014: 1,632 of 2,937 contracts (15 agencies) extended]
+   Fit the four v3.2 targets: 186;  fit all five (with extension): 48
+   Mean over 5 fresh seeds (160 contracts) fits all targets: 10   (v3.2 rule, fit in 3 of 5 single seeds: 2)
+   Parameter                    prior   kept P10-P90  median  narrowed
+   late_spend            0.15-0.80     0.32-0.74       0.46      19%
+   estimate_premium      0.10-0.30     0.17-0.28       0.22      32%
+   alloc_share           0.65-1.00     0.79-0.95       0.91      46%
+   unready               0.15-0.50     0.23-0.45       0.33      21%
+   disc_max              0.15-0.45     0.23-0.34       0.26      53%
+   cash_share            0.02-0.15     0.07-0.14       0.13      36%
+   rework_share          0.00-0.05     0.00-0.03       0.02      32%
+   process_delay         2.00-10.00    2.69-7.68       5.05      22%
+   cut_frac              0.10-0.40     0.12-0.33       0.24      10%
+   ff_withhold           0.20-0.80     0.28-0.77       0.70      -4%
+   cut_prob              0.10-0.80     0.25-0.77       0.55       6%
+   vo_share              0.00-0.25     0.07-0.19       0.14      40%
+   p_vo                  0.40-1.00     0.50-0.88       0.59      20%
+   dur_slack             0.80-1.30     0.92-1.04       0.98      71%
+   grace_weeks           0.00-8.00     2.59-6.45       3.67      40%
+
+   Across kept sets x fresh seeds: median [P10-P90]
+   stall        19% [12%-22%]  observed 17%  (fitted)
+   arrears      17% [12%-25%]  observed 21%  (fitted)
+   last_month   28% [24%-34%]  observed 30%  (fitted)
+   execution    59% [54%-66%]  observed 60%  (fitted)
+   extended     56% [47%-69%]  observed 56%  (fitted)
+   over100      19% [12%-25%]  observed 20%  (HELD OUT)
+
+2. All types and levels (10 heads x 8 contracts), kept sets x 2 seeds.
+   Stall share per kept set: median [P10-P90]. Buildings, water, irrigation = SCENARIO (no target).
+                                       PRE-2026    MID-2026 rule none    MID-2026 rule half    MID-2026 rule full    DEC-2026 rule none    DEC-2026 rule half    DEC-2026 rule full
+   all                             10% [9%-12%]            6% [4%-6%]            2% [1%-2%]            0% [0%-1%]            5% [2%-6%]            1% [0%-2%]            0% [0%-1%]
+   road                            10% [7%-15%]            6% [4%-6%]            1% [0%-3%]            0% [0%-1%]            4% [1%-6%]            0% [0%-1%]            0% [0%-0%]
+   bridge                         22% [10%-33%]          11% [0%-22%]            0% [0%-0%]            0% [0%-0%]          11% [0%-22%]            0% [0%-0%]            0% [0%-0%]
+   building (scenario)              3% [0%-11%]            0% [0%-0%]            0% [0%-0%]            0% [0%-0%]            0% [0%-0%]            0% [0%-0%]            0% [0%-0%]
+   water (scenario)                 7% [4%-11%]            4% [3%-7%]            0% [0%-4%]            0% [0%-0%]            4% [3%-7%]            0% [0%-0%]            0% [0%-0%]
+   irrigation (scenario)          16% [11%-22%]         16% [11%-16%]          11% [5%-11%]            0% [0%-5%]         11% [10%-11%]           5% [0%-11%]            0% [0%-5%]
+   federal                         10% [8%-12%]            5% [5%-6%]            2% [1%-3%]            0% [0%-1%]            5% [4%-6%]            1% [0%-2%]            0% [0%-1%]
+   provincial                     19% [15%-22%]          12% [6%-16%]            3% [0%-6%]            0% [0%-3%]           9% [3%-12%]            0% [0%-3%]            0% [0%-0%]
+   local                             4% [4%-6%]            2% [0%-2%]            0% [0%-0%]            0% [0%-0%]            0% [0%-2%]            0% [0%-0%]            0% [0%-0%]
+   small firms                       2% [0%-5%]            1% [0%-1%]            0% [0%-0%]            0% [0%-0%]            1% [0%-1%]            0% [0%-0%]            0% [0%-0%]
+   medium firms                     9% [5%-13%]            4% [4%-5%]            2% [2%-4%]            0% [0%-2%]            4% [2%-4%]            2% [0%-3%]            0% [0%-2%]
+   large firms                    32% [14%-39%]          21% [4%-27%]            4% [0%-8%]            0% [0%-4%]          19% [2%-24%]            0% [0%-5%]            0% [0%-0%]
+   Extended, PRE-2026, all types:  61% [55%-68%]
+
+3. Family credit (author field judgement, not web data): small firms m months, medium firms m/3 x 1-2 months, large none.
+   PRE-2026, all types, kept sets x 2 seeds: stall share median [P10-P90]
+   0.0 months   all  52% [48%-55%]   small firms  59% [52%-nan%]   medium firms  52% [45%-56%]
+   0.5 months   all  45% [38%-46%]   small firms  44% [38%-nan%]   medium firms  47% [38%-54%]
+   1.0 months   all  33% [30%-38%]   small firms  27% [20%-nan%]   medium firms  39% [33%-45%]
+   1.5 months   all  25% [22%-30%]   small firms  13% [9%-nan%]   medium firms  31% [27%-35%]
+   2.0 months   all  21% [16%-25%]   small firms   6% [3%-nan%]   medium firms  26% [21%-29%]
+   2.5 months   all  17% [15%-19%]   small firms   3% [0%-nan%]   medium firms  21% [15%-25%]
+   3.0 months   all  15% [12%-17%]   small firms   1% [0%-nan%]   medium firms  17% [11%-20%]
+   Steepest fall: 0.5 -> 1.0 months (45% -> 33%).  Stall share halves by: 1.5 months.  Gains flatten (< 1/3 of the steepest step) from: 2.0 months.
+
+4. Rank correlation with stalling (PRE-2026, all types)
+   weeks waiting for funds    +0.45
+   bid discount               +0.16
+   family credit              -0.28
+   free bank credit           -0.03
+   opening cash               -0.06
+   contract period            -0.03
+
+CSV and chart written to outputs_v3_3/

@@ -1,0 +1,109 @@
+Earlier tests
+  [PASS] v1, v2, v2.1, v3.0 and v3.0b test suites still pass ([True, True, True, True, True])
+v3.2 tests
+  [PASS] accounting identities hold with readiness, margins, costs, rework and subcontracting on (max error 1.4e-12)
+  [PASS] price adjustment is zero below a 10% cost rise and never exceeds 25% of the contract (4%/yr: 0.000; 60%/yr: 0.250)
+  [PASS] rework never finishes a well-funded contract sooner (0 of 20)
+  [PASS] deeper bid discounts never lower the stall share (0% -> 65%)
+  [PASS] pay-when-paid subcontracting never raises the stall share (52% -> 48%)
+  [PASS] the Ashadh rush and year-end spending raise the last month's share of spending (6% -> 37%)
+  [PASS] more appropriation for unready projects lowers budget execution (71% -> 54%)
+  [PASS] under the 2026 rules no winning discount exceeds 30% (max 22%)
+
+1. Calibration: 2500 sets, 4 DoR heads x 8 contracts, PRE-2026, common random numbers
+   stall       target 16.9% +/-6%  prior runs 0%-100% (median 72%)  [OAG 63rd report (May 2026): DoR 355 of 2,106 contracts]
+   arrears     target 20.9% +/-7%  prior runs 1%-75% (median 11%)  [DoR arrears / budget (New Business Age)]
+   last_month  target 30.0% +/-8%  prior runs 1%-79% (median 25%)  [FY 2025/26 federal capital spending: 32.5% -> 46.8% of original in the last month]
+   execution   target 60.0% +/-8%  prior runs 19%-92% (median 53%)  [World Bank 2025 p.6: federal capital execution ~60% (FY20-24)]
+   Fit all four on the common seed: 15
+   Still fit in at least 3 of 5 fresh seeds: 5
+   Parameter                     prior             kept   median  narrowed
+   p_no_line              0.40-0.70       0.41-0.67         0.49      19%
+   cf_req_weeks           2.00-10.00      4.14-8.71         5.72      44%
+   process_delay          2.00-10.00      4.26-8.61         6.25      44%
+   cert_delay             1.00-6.00       1.49-3.55         2.67      60%
+   vo_share               0.00-0.25       0.03-0.23         0.10      22%
+   advance_diversion      0.00-0.30       0.01-0.20         0.07      39%
+   supplier_credit_weeks   4.00-15.00      5.44-10.45        7.67      58%
+   arrears_quit           0.02-0.10       0.04-0.08         0.06      44%
+   p_vo                   0.40-1.00       0.47-0.87         0.71      38%
+   float_weeks            0.00-8.00       3.67-7.94         6.62      37%
+   alloc_share            0.50-1.20       0.77-0.92         0.80      82%
+   cut_prob               0.10-0.80       0.10-0.73         0.58       2%
+   cut_frac               0.10-0.40       0.13-0.37         0.23      10%
+   large_share_lined      0.20-0.50       0.24-0.41         0.35      42%
+   ration_max             0.00-0.50       0.18-0.50         0.46      23%
+   q4_relief              0.20-1.00       0.28-0.90         0.37      21%
+   catch_up               0.00-1.00       0.04-0.86         0.54      21%
+   p_high                 0.10-0.40       0.10-0.26         0.19      54%
+   ff_withhold            0.20-0.80       0.23-0.76         0.72      14%
+   june_share             0.00-0.45       0.03-0.44         0.15      30%
+   unready                0.10-0.50       0.18-0.44         0.40      40%
+   late_spend             0.00-0.80       0.21-0.68         0.49      41%
+   ashadh_speed           0.30-1.00       0.34-0.91         0.72      17%
+   disc_max               0.15-0.45       0.19-0.40         0.21      40%
+   estimate_premium       0.00-0.30       0.16-0.29         0.23      59%
+   cost_growth            0.02-0.08       0.04-0.07         0.05      42%
+   rework_share           0.00-0.05       0.02-0.04         0.03      54%
+   sub_share              0.00-0.30       0.05-0.27         0.14      30%
+   cash_lo                0.01-0.07       0.02-0.07         0.05      21%
+   cash_hi                0.03-0.22       0.07-0.22         0.16      21%
+
+   Across kept sets x fresh seeds: median [P10-P90]
+   stall         19% [16%-22%]  observed 17%  (fitted)
+   arrears       18% [15%-24%]  observed 21%  (fitted)
+   last_month    29% [24%-35%]  observed 30%  (fitted)
+   execution     59% [54%-67%]  observed 60%  (fitted)
+   extended      94% [78%-100%]  observed 56%  (HELD OUT)
+
+2. All project types and levels (10 heads x 8 contracts), kept sets x 2 seeds
+                                     PRE-2026 |        MID-2026 |        DEC-2026
+                                stall    ext. |   stall    ext. |   stall    ext.
+   all                n=  800     11%     91% |      0%     90% |      0%     89%
+   road               n=  275      8%     87% |      0%     85% |      0%     85%
+   bridge             n=   65     32%     98% |      2%     98% |      2%     98%
+   building           n=  200      8%     96% |      0%     94% |      0%     94%
+   water              n=  130      8%     88% |      0%     86% |      0%     85%
+   irrigation         n=  130     15%     93% |      0%     91% |      0%     90%
+   federal            n=  400     10%     92% |      0%     90% |      0%     89%
+   provincial         n=  160     21%     92% |      0%     91% |      0%     91%
+   local              n=  240      7%     90% |      0%     88% |      0%     88%
+   small firms        n=  238      3%     89% |      0%     88% |      0%     88%
+   medium firms       n=  366     12%     93% |      0%     90% |      0%     90%
+   large firms        n=  196     19%     92% |      1%     90% |      1%     90%
+   discount 0%-15%    n=  294      6%     93% |      0%     91% |      0%     90%
+   discount 15%-30%   n=  430     12%     91% |      0%     84% |      0%     85%
+   discount 30%-100%  n=   76     26%     83% |    nan%    nan% |    nan%    nan%
+   Execution by level (PRE-2026): federal 64%, provincial 65%, local 65%  (observed ~60% / ~70% / <70%)
+
+3. Scenarios, PRE-2026, all types: stalled share, median [P10-P90] across kept sets
+   Credit access (share of firms with no bank line):
+     low access  (70% no line)                          stalled  11% [8%-17%]  extended 95%
+     base        (55% no line)                          stalled  12% [9%-15%]  extended 92%
+     high access (40% no line)                          stalled  11% [11%-12%]  extended 92%
+   Family credit (author judgement: small 3 mo, medium 1-2 mo):
+     half                                               stalled  24% [22%-28%]  extended 94%
+     as given                                           stalled  12% [11%-16%]  extended 94%
+     one and a half times                               stalled   6% [6%-8%]  extended 91%
+   Large-firm cash (author judgement: 10-20% of revenue):
+     5-10% of revenue                                   stalled  19% [14%-24%]  extended 95%
+     10-20% of revenue                                  stalled  12% [11%-16%]  extended 94%
+     20-30% of revenue                                  stalled  10% [8%-13%]  extended 94%
+   Material price shock (+20% for 26 weeks from week 20):
+     shock, with price adjustment                       stalled  12% [8%-14%]  extended 91%
+     shock, no price adjustment                         stalled  12% [8%-14%]  extended 91%
+   Bid discounts:
+     no discount                                        stalled   0% [0%-0%]  extended 88%
+     deepest discount 45%                               stalled  65% [43%-74%]  extended 98%
+   Readiness:
+     no Ashadh rush                                     stalled  14% [13%-16%]  extended 90%
+     unready share 10%                                  stalled  16% [12%-24%]  extended 94%
+
+4. Rank correlation with stalling (PRE-2026, all types)
+   weeks waiting for funds    +0.45
+   bid discount               +0.16
+   family credit              -0.21
+   free bank credit           -0.12
+   opening cash               -0.10
+
+CSV written to outputs_v3_2/

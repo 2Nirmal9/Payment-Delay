@@ -1,0 +1,85 @@
+// Conceptual framework (causal loop diagram) of the payment-delay model.
+// Render: dot -Tpng -Gdpi=160 conceptual_framework.dot -o conceptual_framework.png
+// "+" = the two variables move in the same direction, "−" = opposite directions.
+// This is a conceptual summary of the mechanisms coded in model/; it is not yet a verified
+// one-to-one map of every equation.
+digraph CLD {
+  graph [rankdir=TB, splines=true, nodesep=0.45, ranksep=0.9, fontname="Helvetica", pad=0.3,
+         label="Conceptual framework: payment delays, contractor liquidity and progress (Nepal public works)\nArrows: + same direction, − opposite direction.  R = reinforcing loop, B = balancing loop.  Grey boxes = external drivers.",
+         labelloc=t, fontsize=17];
+  node  [fontname="Helvetica", fontsize=12, shape=ellipse, style=filled, fillcolor="#eef4f8", color="#2a6f97"];
+  edge  [fontname="Helvetica", fontsize=13, color="#444444", arrowsize=0.8];
+
+  // External drivers
+  node [shape=box, style="rounded,filled", fillcolor="#eeeeee", color="#888888"];
+  fiscal   [label="Fiscal calendar and budget\n(appropriation, quarterly treasury\ncash, mid-year cuts, FY-end lapse)"];
+  chain    [label="Certification and\nprocessing chain\n(IPC → engineer → payment)"];
+  vo       [label="Variation orders\n(extra scope, approval wait)"];
+  season   [label="Monsoon and\nDashain / Tihar"];
+  credit   [label="Credit access\n(bank line, family credit,\nsupplier credit, own cash)"];
+  policy   [label="2026 payment and\nbid rules (scenarios)"];
+
+  // Model variables
+  node [shape=ellipse, style=filled, fillcolor="#eef4f8", color="#2a6f97"];
+  delay    [label="Payment delay\n(work done → cash received)"];
+  queue    [label="Unpaid bills waiting\nin the budget head"];
+  receipts [label="Contractor\nreceipts"];
+  liq      [label="Contractor liquidity\n(cash + unused credit)"];
+  arrears  [label="Unpaid wages\nand suppliers"];
+  cost     [label="Interest, penalties,\nsupplier cash-only"];
+  crew     [label="Workforce and\nequipment on site"];
+  prod     [label="Productivity"];
+  progress [label="Construction\nprogress"];
+  billed   [label="Value billed\n(interim certificates)"];
+  gap      [label="Schedule gap\n(behind plan)"];
+  stall    [label="Stall / time\nextension", shape=doubleoctagon, fillcolor="#fbeaea", color="#c0392b"];
+
+  // External links
+  fiscal  -> queue    [label="−"];
+  chain   -> delay    [label="+"];
+  vo      -> delay    [label="+"];
+  vo      -> prod     [label="−"];
+  vo      -> gap      [label="+"];
+  season  -> prod     [label="−"];
+  credit  -> liq      [label="+"];
+  policy  -> delay    [label="−", style=dashed];
+
+  // R1 liquidity spiral (red)
+  delay    -> receipts [label="−", color="#c0392b", fontcolor="#c0392b", penwidth=2];
+  receipts -> liq      [label="+", color="#c0392b", fontcolor="#c0392b", penwidth=2];
+  liq      -> crew     [label="+", color="#c0392b", fontcolor="#c0392b", penwidth=2];
+  crew     -> progress [label="+", color="#c0392b", fontcolor="#c0392b", penwidth=2];
+  progress -> billed   [label="+", color="#c0392b", fontcolor="#c0392b", penwidth=2];
+  billed   -> receipts [label="+", color="#c0392b", fontcolor="#c0392b", penwidth=2];
+
+  // R2 arrears and R3 finance cost (orange)
+  liq     -> arrears [label="−", color="#e07a1f", fontcolor="#e07a1f", penwidth=1.6];
+  arrears -> crew    [label="−  (workers leave)", color="#e07a1f", fontcolor="#e07a1f", penwidth=1.6];
+  arrears -> cost    [label="+", color="#e07a1f", fontcolor="#e07a1f", penwidth=1.6];
+  cost    -> liq     [label="−", color="#e07a1f", fontcolor="#e07a1f", penwidth=1.6];
+
+  // B1 catch-up (blue)
+  progress -> gap  [label="−", color="#2a6f97", fontcolor="#2a6f97", penwidth=1.6];
+  gap      -> crew [label="+  (hire more)", color="#2a6f97", fontcolor="#2a6f97", penwidth=1.6];
+
+  // B2 budget constraint (green)
+  billed -> queue [label="+", color="#2a9d8f", fontcolor="#2a9d8f", penwidth=1.6];
+  queue  -> delay [label="+", color="#2a9d8f", fontcolor="#2a9d8f", penwidth=1.6];
+
+  prod     -> progress [label="+"];
+  gap      -> stall    [label="+", style=dashed];
+  arrears  -> stall    [label="+", style=dashed];
+
+  // Loop legend
+  legend [shape=plaintext, style="", fillcolor="", color="", fontsize=12, label=<
+    <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="2" CELLPADDING="4" COLOR="#999999">
+      <TR><TD ALIGN="LEFT"><B>Feedback loops</B></TD></TR>
+      <TR><TD ALIGN="LEFT"><FONT COLOR="#c0392b"><B>R1 Liquidity spiral</B></FONT>: late pay → less cash → fewer crew → less progress → less billed → less cash</TD></TR>
+      <TR><TD ALIGN="LEFT"><FONT COLOR="#e07a1f"><B>R2 Arrears</B></FONT>: cash shortfall → unpaid wages → workers leave → less progress and billing</TD></TR>
+      <TR><TD ALIGN="LEFT"><FONT COLOR="#e07a1f"><B>R3 Finance cost</B></FONT>: arrears and loans → interest, penalties, cash-only suppliers → less cash</TD></TR>
+      <TR><TD ALIGN="LEFT"><FONT COLOR="#2a6f97"><B>B1 Catch-up</B></FONT>: falling behind → contractor tries to hire more crew (if cash allows)</TD></TR>
+      <TR><TD ALIGN="LEFT"><FONT COLOR="#2a9d8f"><B>B2 Budget constraint</B></FONT>: more billing → more bills queued against a fixed budget → longer delays</TD></TR>
+      <TR><TD ALIGN="LEFT">Credit (bank, family, supplier) buffers R1 and R2 but does not remove them.</TD></TR>
+    </TABLE>>];
+  {rank=same; legend; stall}
+}
